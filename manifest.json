@@ -1,7 +1,8 @@
 {
     "name": "บันทึกรายรับ-รายจ่าย",
     "short_name": "รายรับ-รายจ่าย",
-    "start_url": ".",
+    "start_url": "/TC/index.html",
+    "scope": "/TC/",
     "display": "standalone",
     "background_color": "#F8FAFC",
     "theme_color": "#0D9488",
