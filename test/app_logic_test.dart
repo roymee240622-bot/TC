@@ -9,6 +9,7 @@ import 'package:money_sheet_app/services/settings_service.dart';
 import 'package:money_sheet_app/utils/formatters.dart';
 import 'package:provider/provider.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Formatters', () {
@@ -205,6 +206,73 @@ void main() {
     });
   });
 
+  group('Startup initialization', () {
+    test('loads stored startup preferences together', () async {
+      SharedPreferences.setMockInitialValues({
+        'apps_script_url': 'https://script.google.com/macros/s/test/exec',
+        'theme_mode': 'dark',
+        'budget_warning_threshold': 90,
+      });
+
+      final settings = await SettingsService().loadStartupSettings();
+
+      expect(
+        settings.scriptUrl,
+        'https://script.google.com/macros/s/test/exec',
+      );
+      expect(settings.themeMode, ThemeMode.dark);
+      expect(settings.warningThreshold, 90);
+
+      SharedPreferences.setMockInitialValues({});
+      final defaults = await SettingsService().loadStartupSettings();
+      expect(defaults.scriptUrl, '');
+      expect(defaults.themeMode, ThemeMode.system);
+      expect(defaults.warningThreshold, 80);
+    });
+
+    test('enters demo mode with one initialization notification', () async {
+      final settings = _MemorySettingsService();
+      final provider = AppProvider(settingsService: settings);
+      var notifications = 0;
+      provider.addListener(() => notifications++);
+
+      await provider.init();
+
+      expect(settings.startupLoadCount, 1);
+      expect(provider.initialized, true);
+      expect(provider.isDemoMode, true);
+      expect(notifications, 1);
+    });
+
+    test('publishes connected state when refresh starts', () async {
+      final started = Completer<void>();
+      final result = Completer<BootstrapResult>();
+      final provider = AppProvider(
+        apiService: _FakeSheetsApiService((_) {
+          started.complete();
+          return result.future;
+        }),
+        settingsService: _MemorySettingsService(
+          scriptUrl: 'https://script.google.com/macros/s/test/exec',
+        ),
+      );
+      var notifications = 0;
+      provider.addListener(() => notifications++);
+
+      final initialization = provider.init();
+      await started.future;
+
+      expect(provider.initialized, true);
+      expect(provider.isReady, true);
+      expect(provider.isLoading, true);
+      expect(notifications, 1);
+
+      result.complete(_bootstrapResult('loaded'));
+      await initialization;
+      expect(notifications, 2);
+    });
+  });
+
   testWidgets('settings hide Google Sheets connection controls', (
     tester,
   ) async {
@@ -311,6 +379,22 @@ void main() {
 }
 
 class _MemorySettingsService extends SettingsService {
+  _MemorySettingsService({this.scriptUrl = ''});
+
+  final String scriptUrl;
+  int startupLoadCount = 0;
+
+  @override
+  Future<({String scriptUrl, ThemeMode themeMode, int warningThreshold})>
+  loadStartupSettings() async {
+    startupLoadCount++;
+    return (
+      scriptUrl: scriptUrl,
+      themeMode: ThemeMode.system,
+      warningThreshold: 80,
+    );
+  }
+
   @override
   Future<void> saveScriptUrl(String url) async {}
 }
