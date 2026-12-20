@@ -273,22 +273,63 @@ void main() {
     });
   });
 
-  testWidgets('settings hide Google Sheets connection controls', (
-    tester,
-  ) async {
-    final provider = AppProvider()..enterDemoMode();
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: provider,
-        child: const MaterialApp(home: SettingsScreen()),
-      ),
-    );
+  testWidgets(
+    'Google Sheets controls stay collapsed and preserve the saved URL',
+    (tester) async {
+      const savedUrl = 'https://script.google.com/macros/s/saved/exec';
+      final provider = AppProvider(
+        apiService: _FakeSheetsApiService(
+          (_) async => _bootstrapResult('loaded'),
+        ),
+        settingsService: _MemorySettingsService(scriptUrl: savedUrl),
+      );
+      await provider.init();
 
-    expect(find.text('Apps Script Web App URL'), findsNothing);
-    expect(find.text('ทดสอบเชื่อมต่อ'), findsNothing);
-    expect(find.text('บันทึก URL'), findsNothing);
-    expect(find.text('ยกเลิกการเชื่อมต่อชีทนี้'), findsNothing);
-  });
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: provider,
+          child: const MaterialApp(home: SettingsScreen()),
+        ),
+      );
+
+      expect(find.text('ขั้นสูง'), findsOneWidget);
+      expect(find.text('Google Sheets'), findsOneWidget);
+      expect(find.text('Google Apps Script Web App URL'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('ทดสอบเชื่อมต่อ'), findsNothing);
+      expect(find.text('บันทึก URL'), findsNothing);
+      expect(provider.scriptUrl, savedUrl);
+
+      await tester.tap(find.text('Google Sheets'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Google Apps Script Web App URL'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        savedUrl,
+      );
+      expect(find.text('ทดสอบเชื่อมต่อ'), findsOneWidget);
+      expect(find.text('บันทึก URL'), findsOneWidget);
+      expect(find.text('ยกเลิกการเชื่อมต่อชีทนี้'), findsOneWidget);
+      expect(provider.scriptUrl, savedUrl);
+
+      await tester.tap(find.text('Google Sheets'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsNothing);
+      expect(provider.scriptUrl, savedUrl);
+
+      await tester.tap(find.text('Google Sheets'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        savedUrl,
+      );
+      expect(provider.scriptUrl, savedUrl);
+    },
+  );
 
   group('Models JSON parsing', () {
     test('parses transaction, category, and budget from Sheets JSON', () {
