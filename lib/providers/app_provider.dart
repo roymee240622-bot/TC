@@ -273,11 +273,11 @@ class AppProvider extends ChangeNotifier {
   // ---------- Lifecycle & Settings ----------
 
   Future<void> init() async {
-    _scriptUrl = await _settings.loadScriptUrl();
-    _themeMode = await _settings.loadThemeMode();
-    _warningThreshold = await _settings.loadWarningThreshold();
+    final settings = await _settings.loadStartupSettings();
+    _scriptUrl = settings.scriptUrl;
+    _themeMode = settings.themeMode;
+    _warningThreshold = settings.warningThreshold;
     _initialized = true;
-    notifyListeners();
 
     if (hasScriptUrl) {
       await refreshAll();
