@@ -102,7 +102,7 @@ async function flush(){if(sending||fail||!url)return status();sending=true;
    keep();cache();render()}
   catch(e){fail=e.message;break}}
  sending=false;status();if(!q.length&&!fail)toast('บันทึกลงชีตแล้ว')}
-let theme=load('theme_mode','system'),period='d',pie='expense',sub=0;
+let theme=load('theme_mode','system'),pie='expense',sub=0;
 const dark=matchMedia('(prefers-color-scheme:dark)');
 const applyTheme=()=>{const t=theme==='system'?(dark.matches?'dark':'light'):theme;document.documentElement.dataset.theme=t;$('meta[name=theme-color]').content=t==='dark'?'#0F172A':'#F8FAFC'};dark.onchange=applyTheme;applyTheme();
 const I=(n,st='',cl='i')=>`<i class="${cl}" style="${st}">${n}</i>`;
@@ -118,14 +118,6 @@ function ask(title,text,yes,icon='delete_outline',color='#E11D48'){const a=$('#a
 function budgets(){const m={};for(const b of db.budgets)if(b.month<=month&&(!m[b.category_id]||b.month>m[b.category_id].month))m[b.category_id]=b;return Object.values(m)}
 const dayLabel=d=>{const t=new Date(d+'T00:00'),s=t.toLocaleDateString('th-TH',{day:'numeric',month:'short'}),n=new Date();
  if(d===ymd(n))return 'วันนี้ • '+s;n.setDate(n.getDate()-1);return d===ymd(n)?'เมื่อวาน • '+s:t.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})};
-function chart(){const [y,m]=month.split('-').map(Number);let keys;
- if(period==='m')keys=[5,4,3,2,1,0].map(i=>ymd(new Date(y,m-1-i,1)).slice(0,7));
- else{const set=new Set(db.transactions.map(t=>String(t.date).slice(0,10)).filter(d=>d.startsWith(month)));
-  if(ymd(new Date()).startsWith(month))for(let i=0;i<7;i++){const d=ymd(new Date(Date.now()-i*864e5));if(d.startsWith(month))set.add(d)}keys=[...set].sort().slice(-7)}
- const v=keys.map(k=>['income','expense'].map(type=>sum(db.transactions.filter(t=>String(t.date).startsWith(k)&&t.type===type)))),max=Math.max(...v.flat(),0)*1.2;
- if(!max)return '<small style="height:220px">ยังไม่มีข้อมูลในช่วงเวลานี้</small>';
- return `<div class="row" style="align-items:flex-end;height:220px;gap:4px">${keys.map((k,i)=>`<button data-tip="รายรับ ${baht(v[i][0])} • รายจ่าย ${baht(v[i][1])}" style="flex:1;padding:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><span style="display:flex;gap:3px;align-items:flex-end;height:190px">${v[i].map((n,j)=>`<span style="width:9px;border-radius:4px 4px 0 0;height:${n/max*100}%;background:var(--${j?'out':'in'})"></span>`).join('')}</span><small>${period==='m'?new Date(k+'-01T00:00').toLocaleDateString('th-TH',{month:'short'}):+k.slice(8)+'/'+m}</small></button>`).join('')}</div>`}
-
 const day='';
 function calendar(exp){const [y,m]=month.split('-').map(Number),first=(new Date(y,m-1,1).getDay()+6)%7,n=new Date(y,m,0).getDate(),today=ymd(new Date());
  const per={};for(const t of exp){const d=String(t.date).slice(0,10);per[d]=(per[d]||0)+Number(t.amount)}
@@ -162,7 +154,6 @@ function render(){
   const rows=[...new Set(list.map(t=>t.category_id))].map(id=>({c:cat(id),v:sum(list.filter(t=>t.category_id===id))})).sort((a,b)=>b.v-a.v);
   h+=`<div class="row">${[['arrow_downward','รายรับเดือนนี้',inc,'in'],['arrow_upward','รายจ่ายเดือนนี้',exp,'out']].map(([ic,n,l,c])=>`<div class="card g"><small>${I(ic,'font-size:15px')} ${n}</small><b class="${c}" style="font-size:18px">${baht(sum(l))}</b></div>`).join('')}</div>
   ${calendar(exp)}
-  <div class="card"><h2>เปรียบเทียบรายรับ–รายจ่าย</h2>${seg('period',period,[['d','รายวัน'],['m','รายเดือน']])}<p><span class="in">■ รายรับ</span> <span class="out">■ รายจ่าย</span></p>${chart()}</div>
   <div class="card"><h2>สัดส่วนตามหมวดหมู่</h2>${seg('pie',pie,[['expense','รายจ่าย'],['income','รายรับ']])}`;
   if(total)h+=`<svg viewBox="0 0 200 200" style="display:block;height:200px;margin:12px auto">${rows.map(r=>{const p=r.v/total*100,a=(off+p/2)/100*2*Math.PI,o=off;off+=p;return `<circle r="69" cx="100" cy="100" fill="none" stroke="${esc(r.c.color)}" stroke-width="34" pathLength="100" stroke-dasharray="${Math.max(p-.6,.1)} 100" stroke-dashoffset="${-o}"/>${p>=8?`<text x="${100+69*Math.cos(a)}" y="${104+69*Math.sin(a)}" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${p.toFixed(0)}%</text>`:''}`}).join('')}</svg>`+rows.map(r=>`<div class="row" style="margin-bottom:10px">${badge(r.c,34)}<div class="g"><div class="row"><b class="g">${esc(r.c.name)}</b><b>${baht(r.v)}</b></div><div class="row">${bar(r.v/total*100,r.c.color)}<small>${(r.v/total*100).toFixed(1)}%</small></div></div></div>`).join('');
   else h+=`<small style="padding:32px;text-align:center">ยังไม่มี${pie==='income'?'รายรับ':'รายจ่าย'}ในเดือนนี้</small>`;h+='</div>'}
@@ -240,7 +231,7 @@ document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contain
  else if(b.id==='off'){if(await ask('ยกเลิกการเชื่อมต่อ?','ข้อมูลในชีตจะยังอยู่','ยกเลิกการเชื่อมต่อ','link_off')){url='';save('apps_script_url','');refresh()}}
  else if(d.day)dayPopup(d.day)
  else if(d.tip)toast(d.tip)
- else if(d.set){const v=d.v;if(d.set==='sub')sub=+v;if(d.set==='period')period=v;if(d.set==='pie')pie=v;if(d.set==='theme'){theme=v;save('theme_mode',v);applyTheme()}render()}
+ else if(d.set){const v=d.v;if(d.set==='sub')sub=+v;if(d.set==='pie')pie=v;if(d.set==='theme'){theme=v;save('theme_mode',v);applyTheme()}render()}
  else if(d.m){const [y,m]=month.split('-');month=ymd(new Date(y,m-1+ +d.m,1)).slice(0,7);render()}
  else if(d.tab)go(+d.tab)
  else if(d.tx)txForm(db.transactions.find(t=>t.id===d.tx));
