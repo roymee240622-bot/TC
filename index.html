@@ -75,7 +75,7 @@ async function api(action,data={}){
 let edits=0;
 const empty_db=()=>({categories:[],transactions:[],budgets:[]}),cache=()=>{if(url)save('cache',{url,db})};
 async function refresh(){if(!url){demo();return render()}const c=load('cache',null),u=url,n=edits;db=c&&c.url===u?c.db:empty_db();busy=true;err='';render();
- try{const fresh=await api('bootstrap');if(u!==url)return;if(n!==edits)return refresh();db=fresh;q.forEach(apply);cache()}catch(e){if(u!==url)return;err='โหลดข้อมูลไม่สำเร็จ: '+e.message}busy=false;render()}
+ try{const fresh=await api('bootstrap');if(u!==url)return;if(n!==edits)return refresh();fresh.transactions.forEach(t=>{if(/T.*Z$/.test(t.date))t.date=ymd(new Date(t.date))});db=fresh;q.forEach(apply);cache()}catch(e){if(u!==url)return;err='โหลดข้อมูลไม่สำเร็จ: '+e.message}busy=false;render()}
 // คิวส่งขึ้นชีตเบื้องหลัง เก็บไว้ในเครื่องจนกว่าจะส่งสำเร็จ
 let q=load('queue',[]),sending=false,fail='';
 const tmp=id=>String(id??'').startsWith('tmp'),keep=()=>save('queue',q);
@@ -164,7 +164,7 @@ function form(kind,old,title,fields){
  dlg.innerHTML=`<form><div class="row"><h1>${title}</h1>${old.id?`<button type="button" id="del" class="out" aria-label="ลบ">${I('delete_outline')}</button>`:''}<button type="button" id="x" aria-label="ปิด">${I('close')}</button></div>${fields}<p id="msg"></p><div class="row"><button class="p">${old.id?'บันทึกการแก้ไข':'บันทึก'}</button></div></form>`;
  const f=dlg.querySelector('form'),run=async(a,data)=>{const bs=f.querySelectorAll('button');bs.forEach(b=>b.disabled=true);
   try{await change(a,kind,data);dlg.close();url||toast((a.startsWith('delete')?'ลบแล้ว':'บันทึกแล้ว')+' (โหมดตัวอย่าง)')}catch(e){f.querySelector('#msg').textContent='บันทึกไม่สำเร็จ: '+e.message;bs.forEach(b=>b.disabled=false)}};
- f.onsubmit=e=>{e.preventDefault();const d={...old,...Object.fromEntries(new FormData(f))};if(d.amount)d.amount=+d.amount;if(d.monthly_limit)d.monthly_limit=+d.monthly_limit;run(kind==='budget'?'upsert_budget':(old.id?'update_':'add_')+kind,d)};
+ f.onsubmit=e=>{e.preventDefault();const d={...old,...Object.fromEntries(new FormData(f))};if(d.amount)d.amount=+d.amount;if(d.monthly_limit)d.monthly_limit=+d.monthly_limit;if(kind==='transaction')month=d.date.slice(0,7);run(kind==='budget'?'upsert_budget':(old.id?'update_':'add_')+kind,d)};
  f.querySelector('#x').onclick=()=>dlg.close();const del=f.querySelector('#del');if(del)del.onclick=async()=>await ask(kind==='category'?'ลบหมวดหมู่นี้?':kind==='budget'?'ลบงบประมาณนี้?':'ลบรายการนี้?','ลบแล้วจะกู้คืนจากในแอปไม่ได้','ลบ')&&run('delete_'+kind,{id:old.id});
  dlg.showModal()}
 const typeChips=sel=>chips('type',TYPES.map(([v,n])=>[v,I(v==='income'?'arrow_downward':'arrow_upward','font-size:18px')+' '+n]),sel);
@@ -203,6 +203,10 @@ const tEl=$('#toast');let tx0=0,tdx=0;
 tEl.addEventListener('touchstart',e=>{tx0=e.touches[0].clientX;tdx=0},{passive:true});
 tEl.addEventListener('touchmove',e=>{e.preventDefault();tdx=e.touches[0].clientX-tx0;tEl.style.transform=`translateX(${tdx}px)`;tEl.style.opacity=1-Math.abs(tdx)/220},{passive:false});
 tEl.addEventListener('touchend',()=>{if(Math.abs(tdx)>60)tEl.textContent='';tEl.style.transform=tEl.style.opacity=''});
+// กลับมาที่แอป: ถ้าข้ามเดือนแล้วให้ไปเดือนใหม่ และโหลดข้อมูลล่าสุด
+let thisMonth=month;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;const now=ymd(new Date()).slice(0,7);
+ if(now!==thisMonth){thisMonth=month=now}render();if(url){refresh();flush()}});
 document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contains(b))return;const d=b.dataset;
  if(b.id==='add')txForm();
  else if(b.id==='reload'){refresh();flush()}
