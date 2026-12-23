@@ -139,12 +139,13 @@ function render(){
  const inc=tx.filter(t=>t.type==='income'),exp=tx.filter(t=>t.type!=='income');
  const [y,m]=month.split('-');
  const bp=budgets().map(b=>{const c=cat(b.category_id),v=sum(exp.filter(t=>t.category_id===c.id)),p=v/b.monthly_limit*100;return{b,c,v,p,col:p>=100?'#DC2626':p>=warn?'#D97706':'#0D9488'}}).sort((a,b)=>b.p-a.p);
- let h=`<header><h1>${['ภาพรวมการเงิน','กราฟสรุป','งบประมาณ & หมวดหมู่','ตั้งค่า'][tab]}</h1>${!url&&tab===0?`<button class="tonal" data-tab="3">${I('science','font-size:15px','o')} ข้อมูลตัวอย่าง</button>`:''}${tab<2?`<button id="reload" aria-label="รีเฟรช">${I(busy?'hourglass_empty':'refresh')}</button>`:''}</header>`;
+ let h=`<header><h1>${['ภาพรวมการเงิน','กราฟสรุป','งบประมาณ & หมวดหมู่','เครดิต & ค่างวด','ตั้งค่า'][tab]}</h1>${!url&&tab===0?`<button class="tonal" data-tab="4">${I('science','font-size:15px','o')} ข้อมูลตัวอย่าง</button>`:''}${tab<2?`<button id="reload" aria-label="รีเฟรช">${I(busy?'hourglass_empty':'refresh')}</button>`:''}</header>`;
  if(err)h+=`<div class="card out">${I('cloud_off')} ${esc(err)} <button id="reload" class="tonal">ลองใหม่</button></div>`;
  if(tab===2)h+=seg('sub',sub,[[0,'งบประมาณ'],[1,'หมวดหมู่']])+'<br>';
  if(tab<3&&!(tab===2&&sub))h+=`<div class="month"><button data-m="-1">${I('chevron_left')}</button><button id="now">${I('calendar_today','font-size:15px;color:var(--teal)')} ${new Date(y,m-1).toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</button><button data-m="1">${I('chevron_right')}</button></div>`;
  if(tab===0){
   h+=`<div class="hero">ยอดคงเหลือเดือนนี้<div class="big">${baht(sum(inc)-sum(exp))}</div><div class="row">${[['arrow_downward','รายรับ',inc],['arrow_upward','รายจ่าย',exp]].map(([ic,n,l])=>`<div class="stat row">${I(ic)}<span class="g">${n}<br><b>${baht(sum(l))}</b></span></div>`).join('')}</div></div>`;
+  const du=dueList();if(du.length)h+=`<h2>ใกล้ครบกำหนดจ่าย</h2>`+du.map(creditCard).join('');
   const al=bp.filter(x=>x.p>=warn).slice(0,3);
   if(al.length)h+=`<h2>แจ้งเตือนงบประมาณ</h2>`+al.map(x=>`<button class="card item" data-tab="2" style="background:${x.col}22">${I(x.p>=100?'error_outline':'warning_amber','color:'+x.col)}<span class="g"><b>${esc(x.c.name)}</b><small>${x.p>=100?'เกินงบ':'ใกล้เต็มงบ'} ${baht(x.v)} / ${baht(+x.b.monthly_limit)} (${x.p.toFixed(0)}%)</small></span>${I('chevron_right','color:'+x.col)}</button>`).join('');
   h+=`<h2>รายการล่าสุด <small style="display:inline">${tx.length?tx.length+' รายการ':''}</small></h2>`;
@@ -161,13 +162,14 @@ function render(){
   h+=bp.map(x=>`<button class="card g" style="width:100%;text-align:left" data-bud="${esc(x.b.id)}"><span class="row">${badge(x.c,40)}<span class="g"><b class="n">${esc(x.c.name)}</b><small>${x.p>=100?'เกินงบ '+baht(x.v-x.b.monthly_limit):(x.p>=warn?'ใกล้เต็มงบ (เหลือ '+baht(x.b.monthly_limit-x.v)+')':'คงเหลือ '+baht(x.b.monthly_limit-x.v))}${x.b.month<month?' • คงค่าจาก '+x.b.month:''}</small></span><span style="text-align:right"><b style="color:${x.col}">${x.p.toFixed(0)}%</b><small>${baht(x.v)} / ${baht(+x.b.monthly_limit)}</small></span></span>${bar(x.p,x.col)}</button>`).join('')||empty('track_changes','ยังไม่ได้ตั้งงบประมาณเดือนนี้','กำหนดเพดานรายจ่ายต่อหมวดเพื่อให้แอปช่วยเตือนก่อนใช้เกินงบ')}
  if(tab===2&&sub){h+=`<div class="row"><span class="g">แตะหมวดหมู่เพื่อแก้ไขหรือลบ</span><button class="tonal" data-cat="">${I('add','font-size:18px')} เพิ่มหมวด</button></div>`;
   for(const [type,n] of TYPES){const l=db.categories.filter(c=>active(c)&&c.type===type);h+=`<h2>หมวด${n} (${l.length})</h2><div class="card list">${l.map(c=>`<button class="item" data-cat="${esc(c.id)}">${badge(c,38)}<b class="g">${esc(c.name)}</b>${I('edit','font-size:18px','o')}</button>`).join('')}</div>`}}
- if(tab===3)h+=`<h2>หน้าตาแอป (Theme)</h2><div class="card">${seg('theme',theme,[['system','ตามระบบ','brightness_auto'],['light','สว่าง','light_mode'],['dark','มืด','dark_mode']])}</div>
+ if(tab===3)h+=creditView();
+ if(tab===4)h+=`<h2>หน้าตาแอป (Theme)</h2><div class="card">${seg('theme',theme,[['system','ตามระบบ','brightness_auto'],['light','สว่าง','light_mode'],['dark','มืด','dark_mode']])}</div>
  <h2>การแจ้งเตือนงบประมาณ</h2><div class="card"><div class="row"><b class="g">เตือนสีเหลืองเมื่อใช้งบถึง</b><b style="color:#D97706">${warn}%</b></div><input id="warn" type="range" min="50" max="95" step="5" value="${warn}" style="width:100%;accent-color:var(--teal)"><small>และจะเปลี่ยนเป็นสีแดงเมื่อใช้ครบ 100% หรือเกินงบประมาณ</small></div>
  <h2>ขั้นสูง</h2><details class="card"><summary>${I('table_chart','color:var(--teal)')} Google Sheets <small>${url?'บันทึก URL แล้ว':'ยังไม่ได้ตั้งค่า URL'}</small></summary><label>Google Apps Script Web App URL<input id="url" type="url" value="${esc(url)}" placeholder="https://script.google.com/macros/s/.../exec"></label><p class="row"><button class="line" id="test">${I('wifi_tethering','font-size:18px')} ทดสอบเชื่อมต่อ</button><button class="p" id="connect">${I('save','font-size:18px','o')} บันทึก URL</button></p>${url?`<p class="row"><button class="line" id="off">${I('link_off','font-size:18px')} ยกเลิกการเชื่อมต่อชีทนี้</button></p>`:''}</details>
  <div class="card row">${I('info','color:var(--teal)','o')}<span class="g"><b>แอพรายรับ-รายจ่าย (Google Sheets)</b><small>เวอร์ชัน 1.0.0 • เชื่อมต่อออนไลน์โดยตรงกับ Google Sheets ผ่าน Apps Script</small></span></div>`;
  main.innerHTML=h;
- $('nav').innerHTML=[['home','หน้าหลัก'],['bar_chart','กราฟสรุป'],['pie_chart','งบ & หมวด'],['settings','ตั้งค่า']].map(([ic,n],i)=>`<button data-tab="${i}" class="${i===tab?'on':''}"><span>${I(ic,'',i===tab?'i':'o')}</span>${n}</button>`).join('');
- $('#add').hidden=tab===1||tab===3}
+ $('nav').innerHTML=[['home','หน้าหลัก'],['bar_chart','กราฟสรุป'],['pie_chart','งบ & หมวด'],['credit_card','เครดิต'],['settings','ตั้งค่า']].map(([ic,n],i)=>`<button data-tab="${i}" class="${i===tab?'on':''}"><span>${I(ic,'',i===tab?'i':'o')}</span>${n}</button>`).join('');
+ $('#add').hidden=tab===1||tab===4}
 
 const TYPES=[['expense','รายจ่าย'],['income','รายรับ']];
 const chips=(name,list,sel)=>`<div class="chips">${list.map(([v,h,c])=>`<label style="margin:0;--c:${esc(c||'var(--teal)')}"><input type="radio" name="${name}" value="${esc(v)}" required ${v===sel?'checked':''}><span>${h}</span></label>`).join('')}</div>`;
@@ -184,7 +186,52 @@ function txForm(t={type:'expense',date:ymd(new Date())}){
  form('transaction',t,t.id?'แก้ไขรายการ':'บันทึกรายการใหม่',`${typeChips(t.type)}<label>จำนวนเงิน (บาท)<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}" style="font-size:28px;font-weight:700"></label><label>หมวดหมู่</label><div id="cc">${cats(t.category_id,t.type)}</div><label>วันที่<input name="date" type="date" required value="${esc(String(t.date).slice(0,10))}"></label><label>บันทึกเพิ่มเติม (ไม่บังคับ)<input name="note" value="${esc(t.note)}" placeholder="เช่น ข้าวกลางวัน, ค่ารถไฟฟ้า"></label>`);
  dlg.querySelectorAll('[name=type]').forEach(r=>r.onchange=()=>dlg.querySelector('#cc').innerHTML=cats('',r.value))}
 
-const pos=[0,0,0,0];
+// เครดิต/ค่างวด (เก็บในเครื่องนี้)
+let credits=load('credits',[]);
+const CT={installment:['ผ่อนสินค้า','shopping_bag'],card:['บัตรเครดิต','credit_card'],loan:['เงินกู้/หนี้','account_balance'],service:['ค่าบริการรายเดือน','autorenew']};
+const saveCredits=()=>save('credits',credits);
+const done=c=>c.total>0&&c.paid>=c.total;
+const daysLeft=c=>Math.round((new Date(c.next+'T00:00')-new Date(ymd(new Date())+'T00:00'))/864e5);
+const dueList=()=>credits.filter(c=>!done(c)&&daysLeft(c)<=c.remind).sort((a,b)=>a.next.localeCompare(b.next));
+const dueText=c=>{const n=daysLeft(c);return n<0?`เลยกำหนด ${-n} วัน`:n===0?'ครบกำหนดวันนี้':`อีก ${n} วัน`};
+const dueColor=c=>daysLeft(c)<=0?'#DC2626':daysLeft(c)<=c.remind?'#D97706':'#0D9488';
+function nextMonth(c){const [y,m]=c.next.split('-').map(Number);return ymd(new Date(y,m,Math.min(c.day,new Date(y,m+1,0).getDate())))}
+function creditCard(c){const t=CT[c.type],col=done(c)?'#64748B':dueColor(c);
+ return `<div class="card"><button class="row" data-cr="${c.id}" style="width:100%;text-align:left;padding:0">${I(t[1],'color:'+col)}<span class="g"><b class="n">${esc(c.name)}</b><small>${t[0]}${c.total?` • จ่ายแล้ว ${c.paid}/${c.total} งวด`:''}</small></span><b class="n">${baht(c.amount)}</b></button>${c.total?`<div class="row">${bar(c.paid/c.total*100,'#0D9488')}</div>`:''}<div class="row" style="margin-top:10px"><small class="g" style="color:${col}">${done(c)?'ผ่อนครบแล้ว':`${new Date(c.next+'T00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})} • ${dueText(c)}`}</small>${done(c)?'':`<button class="tonal" data-pay="${c.id}">จ่ายแล้ว</button>`}</div></div>`}
+function creditView(){const open=credits.filter(c=>!done(c)).sort((a,b)=>a.next.localeCompare(b.next)),closed=credits.filter(done);
+ if(!credits.length)return empty('credit_card','ยังไม่มีรายการเครดิต','กดปุ่ม + เพื่อเพิ่มของที่ผ่อน บิลบัตร หนี้ หรือค่าบริการรายเดือน');
+ const m=ymd(new Date()).slice(0,7),now=open.filter(c=>c.next.slice(0,7)<=m);
+ return `<div class="hero">ยอดที่ต้องจ่ายถึงสิ้นเดือนนี้<div class="big" style="margin-bottom:0">${baht(sum(now))}</div></div>`+open.map(creditCard).join('')+(closed.length?'<h2>จ่ายครบแล้ว</h2>'+closed.map(creditCard).join(''):'')}
+function creditForm(old){const c=old||{type:'installment',next:ymd(new Date()),paid:0,remind:3};
+ dlg.innerHTML=`<form><div class="row"><h1>${old?'แก้ไขเครดิต':'เพิ่มรายการเครดิต'}</h1>${old?`<button type="button" id="del" class="out" aria-label="ลบ">${I('delete_outline')}</button>`:''}<button type="button" id="x" aria-label="ปิด">${I('close')}</button></div>
+ ${chips('type',Object.entries(CT).map(([k,v])=>[k,v[0]]),c.type)}
+ <label>ชื่อรายการ<input name="name" required value="${esc(c.name)}" placeholder="เช่น โทรศัพท์, ค่าเน็ต"></label>
+ <label>ยอดต่อเดือน (บาท)<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(c.amount)}"></label>
+ <label>วันครบกำหนดครั้งถัดไป<input name="next" type="date" required value="${esc(c.next)}"></label>
+ <label>จำนวนงวดทั้งหมด (เว้นว่าง = ไม่มีกำหนด)<input name="total" type="number" inputmode="numeric" min="1" step="1" value="${c.total||''}"></label>
+ <label>จ่ายไปแล้วกี่งวด<input name="paid" type="number" inputmode="numeric" min="0" step="1" value="${c.paid}"></label>
+ <label>เตือนล่วงหน้า (วัน)<input name="remind" type="number" inputmode="numeric" min="0" max="31" required value="${c.remind}"></label>
+ <label>บันทึกรายจ่ายในหมวด</label>${cats(c.category_id,'expense')}<p></p><div class="row"><button class="p">บันทึก</button></div></form>`;
+ const f=dlg.querySelector('form');
+ f.onsubmit=e=>{e.preventDefault();const d={...c,...Object.fromEntries(new FormData(f))};
+  for(const k of ['amount','total','paid','remind'])d[k]=+d[k]||0;
+  d.day=old&&d.next===old.next?old.day:+d.next.slice(8);d.id=old?old.id:'cr'+Date.now();
+  credits=old?credits.map(x=>x.id===d.id?d:x):[...credits,d];saveCredits();dlg.close();render()};
+ f.querySelector('#x').onclick=()=>dlg.close();
+ const del=f.querySelector('#del');if(del)del.onclick=async()=>{if(await ask('ลบรายการนี้?','รายจ่ายที่บันทึกไปแล้วจะยังอยู่','ลบ')){credits=credits.filter(x=>x.id!==old.id);saveCredits();dlg.close();render()}};
+ dlg.showModal()}
+async function payCredit(id){const c=credits.find(x=>x.id===id);if(!c||done(c))return;
+ const ok=await ask('จ่ายแล้ว?',`${esc(c.name)}<br>จะบันทึกเป็นรายจ่ายวันนี้<input id="pa" type="number" inputmode="decimal" step="0.01" min="0.01" value="${c.amount}" aria-label="ยอดที่จ่าย" style="margin-top:12px;text-align:center">`,'ยืนยัน','payments','#0D9488');
+ if(!ok)return;const amount=+$('#pa').value;if(!(amount>0))return toast('ยอดเงินไม่ถูกต้อง');
+ const n=c.paid+1,note=c.name+(c.total?` (งวด ${n}/${c.total})`:'');
+ c.paid=n;c.next=nextMonth(c);saveCredits();
+ await change('add_transaction','transaction',{date:ymd(new Date()),type:'expense',amount,category_id:c.category_id,note});
+ if(!url)toast('บันทึกรายจ่ายแล้ว (โหมดตัวอย่าง)')}
+async function remindDue(){const l=dueList();if(!l.length)return;
+ const p=ask('ถึงเวลาจ่ายแล้ว',l.map(c=>`${esc(c.name)} ${baht(c.amount)} • ${dueText(c)}`).join('<br>'),'ดูรายการ','notifications_active','#D97706');
+ $('#an').textContent='ปิด';if(await p)go(3)}
+
+const pos=[0,0,0,0,0];
 function go(t){if(t===tab)return main.scrollTo({top:0,behavior:'smooth'});pos[tab]=main.scrollTop;main.style.setProperty('--from',t>tab?'24px':'-24px');tab=t;render();
  main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');main.scrollTop=pos[t]}
 main.addEventListener('animationend',()=>main.classList.remove('enter'));
@@ -207,7 +254,7 @@ async function swipeEnd(e){const s=sw;sw=null;if(!s||s.axis!=='x')return;swiped=
  if(s.del){const r=s.row,back=()=>{r.style.transform='';setTimeout(()=>{s.del.remove();r.classList.remove('drag')},200)};r.classList.add('snap');
   if(!ok||s.dx>-r.offsetWidth*.35)return back();r.style.transform='translateX(-100%)';
   if(await ask('ลบรายการนี้?','ลบแล้วจะกู้คืนจากในแอปไม่ได้','ลบ'))change('delete_transaction','transaction',{id:r.dataset.tx});else back();return}
- if(ok&&(Math.abs(s.dx)>80||quick&&Math.abs(s.dx)>45)){const n=tab+(s.dx<0?1:-1);if(n>=0&&n<=3)go(n)}}
+ if(ok&&(Math.abs(s.dx)>80||quick&&Math.abs(s.dx)>45)){const n=tab+(s.dx<0?1:-1);if(n>=0&&n<=4)go(n)}}
 main.addEventListener('touchend',swipeEnd);main.addEventListener('touchcancel',swipeEnd);
 document.addEventListener('click',e=>{if(Date.now()-swiped<350&&main.contains(e.target)){e.stopPropagation();e.preventDefault()}},true);
 // ปัดข้อความแจ้งเตือนออกด้านข้าง
@@ -220,7 +267,8 @@ let thisMonth=month;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;const now=ymd(new Date()).slice(0,7);
  if(now!==thisMonth){thisMonth=month=now}render();if(url){refresh();flush()}});
 document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contains(b))return;const d=b.dataset;
- if(b.id==='add')txForm(tab===1?{type:'expense',date:day}:undefined);
+ if(b.id==='add'&&tab===3)creditForm();
+ else if(b.id==='add')txForm(tab===1?{type:'expense',date:day}:undefined);
  else if(b.id==='reload'){refresh();flush()}
  else if(b.id==='retry'){if(q[0]?.sent&&q[0].action.startsWith('add')&&!await ask('ส่งอีกครั้ง?','รายการแรกอาจบันทึกลงชีตไปแล้ว ถ้าส่งซ้ำอาจได้สองรายการ','ส่ง','sync','#0D9488'))return;fail='';flush()}
  else if(b.id==='drop'){if(await ask('ทิ้งรายการที่ค้าง?','รายการที่ยังไม่ได้ส่งทั้งหมดจะหายไป','ทิ้ง')){q=[];fail='';keep();status();save('cache',null);refresh()}}
@@ -229,6 +277,8 @@ document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contain
  else if(b.id==='connect'){const v=$('#url').value.trim();if(!/^https?:\/\//.test(v))return toast('รูปแบบ URL ไม่ถูกต้อง');url=v;save('apps_script_url',url);tab=0;refresh()}
  else if(b.id==='test'){try{const j=await(await fetch($('#url').value.trim()+'?action=ping')).json();toast(j.ok===false?j.error:'เชื่อมต่อ '+(j.sheetName||'Google Sheets')+' สำเร็จ')}catch(x){toast('เชื่อมต่อไม่สำเร็จ: '+x.message)}}
  else if(b.id==='off'){if(await ask('ยกเลิกการเชื่อมต่อ?','ข้อมูลในชีตจะยังอยู่','ยกเลิกการเชื่อมต่อ','link_off')){url='';save('apps_script_url','');refresh()}}
+ else if(d.pay)payCredit(d.pay)
+ else if(d.cr)creditForm(credits.find(c=>c.id===d.cr))
  else if(d.day)dayPopup(d.day)
  else if(d.tip)toast(d.tip)
  else if(d.set){const v=d.v;if(d.set==='sub')sub=+v;if(d.set==='pie')pie=v;if(d.set==='theme'){theme=v;save('theme_mode',v);applyTheme()}render()}
@@ -241,5 +291,5 @@ document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contain
   form('budget',x,'ตั้งงบประมาณ',`<label>หมวดรายจ่าย</label>${cats(x.category_id,'expense')}<label>งบต่อเดือน<input name="monthly_limit" type="number" inputmode="decimal" min="1" required value="${esc(x.monthly_limit)}"></label>`)}};
 document.onchange=e=>{if(e.target.id==='warn'){warn=+e.target.value;save('budget_warning_threshold',warn);render()}};
 if(q[0]?.sent&&q[0].action.startsWith('add'))fail='แอปปิดระหว่างส่ง โปรดตรวจในชีตก่อน';
-refresh();flush();
+refresh();flush();remindDue();
 </script></body></html>
