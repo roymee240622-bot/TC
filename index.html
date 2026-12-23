@@ -33,7 +33,7 @@ nav button{flex:1;height:68px;font-size:12px;color:var(--mute)}nav span{display:
 dialog{width:100%;max-width:600px;margin:auto auto 0;border:0;border-radius:24px 24px 0 0;background:var(--card);color:var(--ink);padding:20px;max-height:90dvh}dialog::backdrop{background:#0008}
 label{display:block;font-size:12px;color:var(--mute);margin-top:12px}input:not([type=range],[type=radio]),select{width:100%;min-width:0;background:var(--fill);border-radius:14px;padding:13px 16px;font-size:16px;color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.chips input{position:absolute;opacity:0}.chips span{display:block;border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:13px;color:var(--ink)}.chips :checked+span{border-color:var(--c,var(--teal));background:#8882;box-shadow:0 0 0 1px var(--c,var(--teal))}
-#toast{position:fixed;left:16px;right:16px;bottom:96px;background:#323232;color:#fff;padding:12px;border-radius:12px}#toast:empty{display:none}#msg{color:var(--out)}
+#toast{position:fixed;left:16px;right:84px;bottom:calc(84px + env(safe-area-inset-bottom));background:#323232;color:#fff;padding:12px;border-radius:12px}#toast:empty{display:none}#msg{color:var(--out)}
 body,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,select{-webkit-user-select:text;user-select:text}
 html{overscroll-behavior-y:none}
 main{padding-top:0}header{position:sticky;top:0;z-index:5;background:var(--bg);height:calc(56px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);margin:0 -16px;padding-left:16px;padding-right:16px}
@@ -45,7 +45,9 @@ dialog:before{content:'';display:block;width:38px;height:5px;border-radius:3px;b
 .spin{animation:spin 1s linear infinite;color:var(--teal)}@keyframes spin{to{transform:rotate(-360deg)}}
 html,body{height:100%;overflow:hidden}main{height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 *{scrollbar-width:none}*::-webkit-scrollbar{display:none;width:0;height:0}
-</style></head><body><main></main><button id="add" aria-label="บันทึกรายการใหม่"><i class="i">add</i></button><nav></nav><dialog></dialog><div id="sync"></div><div id="toast"></div>
+#ask{width:min(84vw,320px);margin:auto;border-radius:24px;text-align:center;padding:24px 20px 18px;box-shadow:0 12px 40px #0006}#ask:before{display:none}#ask[open]{animation:pop .18s ease-out}@keyframes pop{from{transform:scale(.9);opacity:0}}
+#ask h1{margin:14px 0 4px}#ask .row{margin-top:20px}#ask button{flex:1;padding:12px;border-radius:14px;font-weight:600}#an{background:var(--fill)}#ay{color:#fff}
+</style></head><body><main></main><button id="add" aria-label="บันทึกรายการใหม่"><i class="i">add</i></button><nav></nav><dialog></dialog><dialog id="ask"></dialog><div id="sync"></div><div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog');
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('flutter.'+k))??d}catch{return d}};
@@ -84,7 +86,7 @@ async function change(action,kind,data){
  apply(op);edits++;render();if(!url)return;
  q.push(op);keep();cache();flush()}
 function status(){const el=$('#sync');
- el.innerHTML=!q.length?'':fail?`<span class="g">ยังไม่ได้ส่ง ${q.length} รายการ<br><small>${esc(fail)}</small></span><button id="retry">ส่งอีกครั้ง</button><button id="drop">ทิ้ง</button>`:`<i class="i spin">sync</i><span class="g">กำลังบันทึกลงชีต ${q.length} รายการ…</span>`}
+ if(q.length){clearTimeout(tt);$('#toast').textContent=''}el.innerHTML=!q.length?'':fail?`<span class="g">ยังไม่ได้ส่ง ${q.length} รายการ<br><small>${esc(fail)}</small></span><button id="retry">ส่งอีกครั้ง</button><button id="drop">ทิ้ง</button>`:`<i class="i spin">sync</i><span class="g">กำลังบันทึกลงชีต ${q.length} รายการ…</span>`}
 async function flush(){if(sending||fail||!url)return status();sending=true;
  while(q.length){const op=q[0],add=/^(add|upsert)/.test(op.action),data={...op.data};if(add&&tmp(data.id))delete data.id;
   op.sent=true;keep();status();
@@ -93,7 +95,7 @@ async function flush(){if(sending||fail||!url)return status();sending=true;
     q.forEach(x=>swap(x.data));Object.values(db).forEach(l=>Array.isArray(l)&&l.forEach(swap))}
    keep();cache();render()}
   catch(e){fail=e.message;break}}
- sending=false;status()}
+ sending=false;status();if(!q.length&&!fail)toast('บันทึกลงชีตแล้ว')}
 let theme=load('theme_mode','system'),period='d',pie='expense',sub=0;
 const dark=matchMedia('(prefers-color-scheme:dark)');
 const applyTheme=()=>{const t=theme==='system'?(dark.matches?'dark':'light'):theme;document.documentElement.dataset.theme=t;$('meta[name=theme-color]').content=t==='dark'?'#0F172A':'#F8FAFC'};dark.onchange=applyTheme;applyTheme();
@@ -102,7 +104,11 @@ const badge=(c,z=42)=>`<span class="badge" style="width:${z}px;height:${z}px;bac
 const bar=(p,c)=>`<span class="bar g" style="background:${esc(c)}24"><i style="width:${Math.min(p,100)}%;background:${esc(c)}"></i></span>`;
 const seg=(key,cur,list)=>`<div class="seg">${list.map(([v,n,ic])=>`<button type="button" data-set="${key}" data-v="${v}" class="${v===cur?'on':''}">${ic?I(ic,'font-size:17px')+' ':''}${n}</button>`).join('')}</div>`;
 const empty=(ic,t,d)=>`<div class="card" style="text-align:center;padding:32px 24px">${I(ic,'font-size:36px;color:var(--teal)')}<h2>${t}</h2><small>${d}</small></div>`;
-function toast(t){$('#toast').textContent=t;setTimeout(()=>$('#toast').textContent='',2500)}
+let tt;function toast(t){if($('#sync').innerHTML&&!fail&&q.length)return;clearTimeout(tt);$('#toast').textContent=t;tt=setTimeout(()=>$('#toast').textContent='',1800)}
+// กล่องยืนยันแบบของแอปเอง
+function ask(title,text,yes,icon='delete_outline',color='#E11D48'){const a=$('#ask');
+ a.innerHTML=`<i class="i" style="font-size:28px;color:${color};background:${color}22;border-radius:50%;padding:14px">${icon}</i><h1>${title}</h1><small>${text}</small><div class="row"><button type="button" id="an">ยกเลิก</button><button type="button" id="ay" style="background:${color}">${yes}</button></div>`;
+ a.showModal();return new Promise(res=>{const end=v=>{a.close();res(v)};a.querySelector('#an').onclick=()=>end(false);a.querySelector('#ay').onclick=()=>end(true);a.oncancel=()=>res(false)})}
 function budgets(){const m={};for(const b of db.budgets)if(b.month<=month&&(!m[b.category_id]||b.month>m[b.category_id].month))m[b.category_id]=b;return Object.values(m)}
 const dayLabel=d=>{const t=new Date(d+'T00:00'),s=t.toLocaleDateString('th-TH',{day:'numeric',month:'short'}),n=new Date();
  if(d===ymd(n))return 'วันนี้ • '+s;n.setDate(n.getDate()-1);return d===ymd(n)?'เมื่อวาน • '+s:t.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})};
@@ -155,9 +161,9 @@ const cats=(sel,type)=>{const l=db.categories.filter(c=>(active(c)||c.id===sel)&
 function form(kind,old,title,fields){
  dlg.innerHTML=`<form><div class="row"><h1>${title}</h1>${old.id?`<button type="button" id="del" class="out" aria-label="ลบ">${I('delete_outline')}</button>`:''}<button type="button" id="x" aria-label="ปิด">${I('close')}</button></div>${fields}<p id="msg"></p><div class="row"><button class="p">${old.id?'บันทึกการแก้ไข':'บันทึก'}</button></div></form>`;
  const f=dlg.querySelector('form'),run=async(a,data)=>{const bs=f.querySelectorAll('button');bs.forEach(b=>b.disabled=true);
-  try{await change(a,kind,data);dlg.close();toast(a.startsWith('delete')?'ลบรายการเรียบร้อย':'บันทึกแล้ว'+(url?'':' (โหมดตัวอย่าง)'))}catch(e){f.querySelector('#msg').textContent='บันทึกไม่สำเร็จ: '+e.message;bs.forEach(b=>b.disabled=false)}};
+  try{await change(a,kind,data);dlg.close();url||toast((a.startsWith('delete')?'ลบแล้ว':'บันทึกแล้ว')+' (โหมดตัวอย่าง)')}catch(e){f.querySelector('#msg').textContent='บันทึกไม่สำเร็จ: '+e.message;bs.forEach(b=>b.disabled=false)}};
  f.onsubmit=e=>{e.preventDefault();const d={...old,...Object.fromEntries(new FormData(f))};if(d.amount)d.amount=+d.amount;if(d.monthly_limit)d.monthly_limit=+d.monthly_limit;run(kind==='budget'?'upsert_budget':(old.id?'update_':'add_')+kind,d)};
- f.querySelector('#x').onclick=()=>dlg.close();const del=f.querySelector('#del');if(del)del.onclick=()=>confirm('ยืนยันการลบ?')&&run('delete_'+kind,{id:old.id});
+ f.querySelector('#x').onclick=()=>dlg.close();const del=f.querySelector('#del');if(del)del.onclick=async()=>await ask(kind==='category'?'ลบหมวดหมู่นี้?':kind==='budget'?'ลบงบประมาณนี้?':'ลบรายการนี้?','ลบแล้วจะกู้คืนจากในแอปไม่ได้','ลบ')&&run('delete_'+kind,{id:old.id});
  dlg.showModal()}
 const typeChips=sel=>chips('type',TYPES.map(([v,n])=>[v,I(v==='income'?'arrow_downward':'arrow_upward','font-size:18px')+' '+n]),sel);
 function txForm(t={type:'expense',date:ymd(new Date())}){
@@ -177,13 +183,13 @@ dlg.addEventListener('touchend',drop);dlg.addEventListener('touchcancel',drop);
 document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contains(b))return;const d=b.dataset;
  if(b.id==='add')txForm();
  else if(b.id==='reload'){refresh();flush()}
- else if(b.id==='retry'){if(q[0]?.sent&&q[0].action.startsWith('add')&&!confirm('รายการแรกอาจบันทึกลงชีตไปแล้ว ถ้าส่งซ้ำอาจได้สองรายการ ส่งอีกครั้งไหม?'))return;fail='';flush()}
- else if(b.id==='drop'){if(confirm('ทิ้งรายการที่ยังไม่ได้ส่งทั้งหมด?')){q=[];fail='';keep();status();save('cache',null);refresh()}}
+ else if(b.id==='retry'){if(q[0]?.sent&&q[0].action.startsWith('add')&&!await ask('ส่งอีกครั้ง?','รายการแรกอาจบันทึกลงชีตไปแล้ว ถ้าส่งซ้ำอาจได้สองรายการ','ส่ง','sync','#0D9488'))return;fail='';flush()}
+ else if(b.id==='drop'){if(await ask('ทิ้งรายการที่ค้าง?','รายการที่ยังไม่ได้ส่งทั้งหมดจะหายไป','ทิ้ง')){q=[];fail='';keep();status();save('cache',null);refresh()}}
  else if((b.id==='connect'||b.id==='off')&&q.length)toast('ยังมีรายการที่ส่งไม่เสร็จ')
  else if(b.id==='now'){month=ymd(new Date()).slice(0,7);render()}
  else if(b.id==='connect'){const v=$('#url').value.trim();if(!/^https?:\/\//.test(v))return toast('รูปแบบ URL ไม่ถูกต้อง');url=v;save('apps_script_url',url);tab=0;refresh()}
  else if(b.id==='test'){try{const j=await(await fetch($('#url').value.trim()+'?action=ping')).json();toast(j.ok===false?j.error:'เชื่อมต่อ '+(j.sheetName||'Google Sheets')+' สำเร็จ')}catch(x){toast('เชื่อมต่อไม่สำเร็จ: '+x.message)}}
- else if(b.id==='off'){if(confirm('ยกเลิกการเชื่อมต่อ Google Sheets?')){url='';save('apps_script_url','');refresh()}}
+ else if(b.id==='off'){if(await ask('ยกเลิกการเชื่อมต่อ?','ข้อมูลในชีตจะยังอยู่','ยกเลิกการเชื่อมต่อ','link_off')){url='';save('apps_script_url','');refresh()}}
  else if(d.tip)toast(d.tip)
  else if(d.set){const v=d.v;if(d.set==='sub')sub=+v;if(d.set==='period')period=v;if(d.set==='pie')pie=v;if(d.set==='theme'){theme=v;save('theme_mode',v);applyTheme()}render()}
  else if(d.m){const [y,m]=month.split('-');month=ymd(new Date(y,m-1+ +d.m,1)).slice(0,7);render()}
