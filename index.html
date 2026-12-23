@@ -34,6 +34,14 @@ dialog{width:100%;max-width:600px;margin:auto auto 0;border:0;border-radius:24px
 label{display:block;font-size:12px;color:var(--mute);margin-top:12px}input:not([type=range],[type=radio]),select{width:100%;min-width:0;background:var(--fill);border-radius:14px;padding:13px 16px;font-size:16px;color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.chips input{position:absolute;opacity:0}.chips span{display:block;border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:13px;color:var(--ink)}.chips :checked+span{border-color:var(--c,var(--teal));background:#8882;box-shadow:0 0 0 1px var(--c,var(--teal))}
 #toast{position:fixed;left:16px;right:16px;bottom:96px;background:#323232;color:#fff;padding:12px;border-radius:12px}#toast:empty{display:none}#msg{color:var(--out)}
+body,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,select{-webkit-user-select:text;user-select:text}
+html{overscroll-behavior-y:none}
+button,summary{transition:transform .12s,filter .12s,opacity .12s}button:active,summary:active{transform:scale(.96);filter:brightness(.92);opacity:.8}.item:active{transform:none;background:#8882}
+main{padding-top:0}header{position:sticky;top:0;z-index:5;background:var(--bg);height:calc(56px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);margin:0 -16px;padding-left:16px;padding-right:16px}
+main.enter>:not(header){animation:enter .22s ease-out}@keyframes enter{from{opacity:0;transform:translateX(var(--from,24px))}}
+dialog{overscroll-behavior:contain;transition:transform .2s}dialog[open]{animation:up .28s cubic-bezier(.2,.8,.2,1)}@keyframes up{from{transform:translateY(100%)}}
+dialog:before{content:'';display:block;width:38px;height:5px;border-radius:3px;background:var(--line);margin:-10px auto 8px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body><main></main><button id="add" aria-label="บันทึกรายการใหม่"><i class="i">add</i></button><nav></nav><dialog></dialog><div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog');
@@ -57,8 +65,10 @@ transactions:[{id:'1',date:d,type:'income',amount:30000,category_id:'s',note:'�
 async function api(action,data={}){
  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,data}),signal:AbortSignal.timeout(25000)});
  const j=await r.json();if(!r.ok||j.ok===false)throw Error(j.error||'HTTP '+r.status);return j.data}
-async function refresh(){if(!url){demo();return render()}busy=true;err='';render();
- try{db=await api('bootstrap')}catch(e){err='โหลดข้อมูลไม่สำเร็จ: '+e.message}busy=false;render()}
+let edits=0;
+const empty_db=()=>({categories:[],transactions:[],budgets:[]}),cache=()=>{if(url)save('cache',{url,db})};
+async function refresh(){if(!url){demo();return render()}const c=load('cache',null),u=url,n=edits;db=c&&c.url===u?c.db:empty_db();busy=true;err='';render();
+ try{const fresh=await api('bootstrap');if(u!==url)return;if(n!==edits)return refresh();db=fresh;cache()}catch(e){if(u!==url)return;err='โหลดข้อมูลไม่สำเร็จ: '+e.message}busy=false;render()}
 // kind: transaction | category | budget
 async function change(action,kind,data){
  const key=kind==='category'?'categories':kind+'s',del=action.startsWith('delete');
@@ -66,11 +76,11 @@ async function change(action,kind,data){
  const rest=db[key].filter(x=>x.id!==(del?data.id:row.id));
  if(del&&kind==='category')db[key]=db[key].map(x=>x.id===data.id?{...x,is_active:false}:x);
  else db[key]=del?rest:[...rest,row];
- render()}
+ edits++;cache();render()}
 
 let theme=load('theme_mode','system'),period='d',pie='expense',sub=0;
 const dark=matchMedia('(prefers-color-scheme:dark)');
-const applyTheme=()=>document.documentElement.dataset.theme=theme==='system'?(dark.matches?'dark':'light'):theme;dark.onchange=applyTheme;applyTheme();
+const applyTheme=()=>{const t=theme==='system'?(dark.matches?'dark':'light'):theme;document.documentElement.dataset.theme=t;$('meta[name=theme-color]').content=t==='dark'?'#0F172A':'#F8FAFC'};dark.onchange=applyTheme;applyTheme();
 const I=(n,st='',cl='i')=>`<i class="${cl}" style="${st}">${n}</i>`;
 const badge=(c,z=42)=>`<span class="badge" style="width:${z}px;height:${z}px;background:${esc(c.color)}24;color:${esc(c.color)}">${I(icon(c))}</span>`;
 const bar=(p,c)=>`<span class="bar g" style="background:${esc(c)}24"><i style="width:${Math.min(p,100)}%;background:${esc(c)}"></i></span>`;
@@ -138,6 +148,18 @@ function txForm(t={type:'expense',date:ymd(new Date())}){
  form('transaction',t,t.id?'แก้ไขรายการ':'บันทึกรายการใหม่',`${typeChips(t.type)}<label>จำนวนเงิน (บาท)<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}" style="font-size:28px;font-weight:700"></label><label>หมวดหมู่</label><div id="cc">${cats(t.category_id,t.type)}</div><label>วันที่<input name="date" type="date" required value="${esc(String(t.date).slice(0,10))}"></label><label>บันทึกเพิ่มเติม (ไม่บังคับ)<input name="note" value="${esc(t.note)}" placeholder="เช่น ข้าวกลางวัน, ค่ารถไฟฟ้า"></label>`);
  dlg.querySelectorAll('[name=type]').forEach(r=>r.onchange=()=>dlg.querySelector('#cc').innerHTML=cats('',r.value))}
 
+const pos=[0,0,0,0];
+function go(t){if(t===tab)return scrollTo({top:0,behavior:'smooth'});pos[tab]=scrollY;main.style.setProperty('--from',t>tab?'24px':'-24px');tab=t;render();
+ main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');scrollTo(0,pos[t])}
+main.addEventListener('animationend',()=>main.classList.remove('enter'));
+// ให้ Safari แสดงผลตอนแตะ
+document.addEventListener('touchstart',()=>{},{passive:true});
+// ปัดฟอร์มลงเพื่อปิด
+let y0=null,dy=0;
+dlg.addEventListener('touchstart',e=>{dy=0;y0=dlg.scrollTop<=0&&!e.target.closest('input,select')?e.touches[0].clientY:null},{passive:true});
+dlg.addEventListener('touchmove',e=>{if(y0===null)return;dy=e.touches[0].clientY-y0;if(dy>0){e.preventDefault();dlg.style.transform=`translateY(${dy}px)`}},{passive:false});
+const drop=()=>{if(y0!==null&&dy>100)dlg.close();dlg.style.transform='';y0=null;dy=0};
+dlg.addEventListener('touchend',drop);dlg.addEventListener('touchcancel',drop);
 document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contains(b))return;const d=b.dataset;
  if(b.id==='add')txForm();
  else if(b.id==='reload')refresh();
@@ -148,7 +170,7 @@ document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contain
  else if(d.tip)toast(d.tip)
  else if(d.set){const v=d.v;if(d.set==='sub')sub=+v;if(d.set==='period')period=v;if(d.set==='pie')pie=v;if(d.set==='theme'){theme=v;save('theme_mode',v);applyTheme()}render()}
  else if(d.m){const [y,m]=month.split('-');month=ymd(new Date(y,m-1+ +d.m,1)).slice(0,7);render()}
- else if(d.tab){tab=+d.tab;render();scrollTo(0,0)}
+ else if(d.tab)go(+d.tab)
  else if(d.tx)txForm(db.transactions.find(t=>t.id===d.tx));
  else if(d.cat!==undefined){const c=db.categories.find(c=>c.id===d.cat)||{type:'expense',icon:'category',color:'#0D9488',is_active:true};
   form('category',c,c.id?'แก้ไขหมวดหมู่':'เพิ่มหมวดหมู่',`<label>ชื่อหมวด<input name="name" required value="${esc(c.name)}"></label><br>${typeChips(c.type)}<label>ไอคอน</label>${chips('icon',ICONS.map(k=>[k,I(k)]),icon(c))}<label>สี</label>${chips('color',[...new Set([c.color,...COLORS])].map(k=>[k,I('circle','color:'+esc(k)),k]),c.color)}`)}
