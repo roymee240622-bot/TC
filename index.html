@@ -36,13 +36,16 @@ label{display:block;font-size:12px;color:var(--mute);margin-top:12px}input:not([
 #toast{position:fixed;left:16px;right:16px;bottom:96px;background:#323232;color:#fff;padding:12px;border-radius:12px}#toast:empty{display:none}#msg{color:var(--out)}
 body,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,select{-webkit-user-select:text;user-select:text}
 html{overscroll-behavior-y:none}
-button,summary{transition:transform .12s,filter .12s,opacity .12s}button:active,summary:active{transform:scale(.96);filter:brightness(.92);opacity:.8}.item:active{transform:none;background:#8882}
 main{padding-top:0}header{position:sticky;top:0;z-index:5;background:var(--bg);height:calc(56px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);margin:0 -16px;padding-left:16px;padding-right:16px}
 main.enter>:not(header){animation:enter .22s ease-out}@keyframes enter{from{opacity:0;transform:translateX(var(--from,24px))}}
 dialog{overscroll-behavior:contain;transition:transform .2s}dialog[open]{animation:up .28s cubic-bezier(.2,.8,.2,1)}@keyframes up{from{transform:translateY(100%)}}
 dialog:before{content:'';display:block;width:38px;height:5px;border-radius:3px;background:var(--line);margin:-10px auto 8px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body><main></main><button id="add" aria-label="บันทึกรายการใหม่"><i class="i">add</i></button><nav></nav><dialog></dialog><div id="toast"></div>
+#sync{position:fixed;left:16px;right:84px;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:0 2px 8px #0003;z-index:6}#sync:empty{display:none}#sync button{color:var(--teal);font-weight:600}
+.spin{animation:spin 1s linear infinite;color:var(--teal)}@keyframes spin{to{transform:rotate(-360deg)}}
+html,body{height:100%;overflow:hidden}main{height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+*{scrollbar-width:none}*::-webkit-scrollbar{display:none;width:0;height:0}
+</style></head><body><main></main><button id="add" aria-label="บันทึกรายการใหม่"><i class="i">add</i></button><nav></nav><dialog></dialog><div id="sync"></div><div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog');
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('flutter.'+k))??d}catch{return d}};
@@ -68,16 +71,29 @@ async function api(action,data={}){
 let edits=0;
 const empty_db=()=>({categories:[],transactions:[],budgets:[]}),cache=()=>{if(url)save('cache',{url,db})};
 async function refresh(){if(!url){demo();return render()}const c=load('cache',null),u=url,n=edits;db=c&&c.url===u?c.db:empty_db();busy=true;err='';render();
- try{const fresh=await api('bootstrap');if(u!==url)return;if(n!==edits)return refresh();db=fresh;cache()}catch(e){if(u!==url)return;err='โหลดข้อมูลไม่สำเร็จ: '+e.message}busy=false;render()}
-// kind: transaction | category | budget
+ try{const fresh=await api('bootstrap');if(u!==url)return;if(n!==edits)return refresh();db=fresh;q.forEach(apply);cache()}catch(e){if(u!==url)return;err='โหลดข้อมูลไม่สำเร็จ: '+e.message}busy=false;render()}
+// คิวส่งขึ้นชีตเบื้องหลัง เก็บไว้ในเครื่องจนกว่าจะส่งสำเร็จ
+let q=load('queue',[]),sending=false,fail='';
+const tmp=id=>String(id??'').startsWith('tmp'),keep=()=>save('queue',q);
+const keyOf=k=>k==='category'?'categories':k+'s';
+function apply({action,kind,data}){const key=keyOf(kind),l=db[key];
+ if(action.startsWith('delete'))db[key]=kind==='category'?l.map(x=>x.id===data.id?{...x,is_active:false}:x):l.filter(x=>x.id!==data.id);
+ else{const i=l.findIndex(x=>x.id===data.id);if(i<0)db[key]=[...l,data];else db[key]=l.map((x,j)=>j===i?data:x)}}
 async function change(action,kind,data){
- const key=kind==='category'?'categories':kind+'s',del=action.startsWith('delete');
- let row=data;if(url)row=await api(action,data);else if(!data.id)row={...data,id:'d'+Date.now()};
- const rest=db[key].filter(x=>x.id!==(del?data.id:row.id));
- if(del&&kind==='category')db[key]=db[key].map(x=>x.id===data.id?{...x,is_active:false}:x);
- else db[key]=del?rest:[...rest,row];
- edits++;cache();render()}
-
+ const op={action,kind,data:data.id?data:{...data,id:'tmp'+Date.now()+Math.random().toString(36).slice(2,6)}};
+ apply(op);edits++;render();if(!url)return;
+ q.push(op);keep();cache();flush()}
+function status(){const el=$('#sync');
+ el.innerHTML=!q.length?'':fail?`<span class="g">ยังไม่ได้ส่ง ${q.length} รายการ<br><small>${esc(fail)}</small></span><button id="retry">ส่งอีกครั้ง</button><button id="drop">ทิ้ง</button>`:`<i class="i spin">sync</i><span class="g">กำลังบันทึกลงชีต ${q.length} รายการ…</span>`}
+async function flush(){if(sending||fail||!url)return status();sending=true;
+ while(q.length){const op=q[0],add=/^(add|upsert)/.test(op.action),data={...op.data};if(add&&tmp(data.id))delete data.id;
+  op.sent=true;keep();status();
+  try{const row=await api(op.action,data);q.shift();edits++;
+   if(add&&tmp(op.data.id)&&row?.id){const old=op.data.id,swap=o=>{for(const k of ['id','category_id'])if(o[k]===old)o[k]=row.id};
+    q.forEach(x=>swap(x.data));Object.values(db).forEach(l=>Array.isArray(l)&&l.forEach(swap))}
+   keep();cache();render()}
+  catch(e){fail=e.message;break}}
+ sending=false;status()}
 let theme=load('theme_mode','system'),period='d',pie='expense',sub=0;
 const dark=matchMedia('(prefers-color-scheme:dark)');
 const applyTheme=()=>{const t=theme==='system'?(dark.matches?'dark':'light'):theme;document.documentElement.dataset.theme=t;$('meta[name=theme-color]').content=t==='dark'?'#0F172A':'#F8FAFC'};dark.onchange=applyTheme;applyTheme();
@@ -139,7 +155,7 @@ const cats=(sel,type)=>{const l=db.categories.filter(c=>(active(c)||c.id===sel)&
 function form(kind,old,title,fields){
  dlg.innerHTML=`<form><div class="row"><h1>${title}</h1>${old.id?`<button type="button" id="del" class="out" aria-label="ลบ">${I('delete_outline')}</button>`:''}<button type="button" id="x" aria-label="ปิด">${I('close')}</button></div>${fields}<p id="msg"></p><div class="row"><button class="p">${old.id?'บันทึกการแก้ไข':'บันทึก'}</button></div></form>`;
  const f=dlg.querySelector('form'),run=async(a,data)=>{const bs=f.querySelectorAll('button');bs.forEach(b=>b.disabled=true);
-  try{await change(a,kind,data);dlg.close();toast(a.startsWith('delete')?'ลบรายการเรียบร้อย':'บันทึกเรียบร้อย'+(url?'':' (โหมดตัวอย่าง)'))}catch(e){f.querySelector('#msg').textContent='บันทึกไม่สำเร็จ: '+e.message;bs.forEach(b=>b.disabled=false)}};
+  try{await change(a,kind,data);dlg.close();toast(a.startsWith('delete')?'ลบรายการเรียบร้อย':'บันทึกแล้ว'+(url?'':' (โหมดตัวอย่าง)'))}catch(e){f.querySelector('#msg').textContent='บันทึกไม่สำเร็จ: '+e.message;bs.forEach(b=>b.disabled=false)}};
  f.onsubmit=e=>{e.preventDefault();const d={...old,...Object.fromEntries(new FormData(f))};if(d.amount)d.amount=+d.amount;if(d.monthly_limit)d.monthly_limit=+d.monthly_limit;run(kind==='budget'?'upsert_budget':(old.id?'update_':'add_')+kind,d)};
  f.querySelector('#x').onclick=()=>dlg.close();const del=f.querySelector('#del');if(del)del.onclick=()=>confirm('ยืนยันการลบ?')&&run('delete_'+kind,{id:old.id});
  dlg.showModal()}
@@ -149,11 +165,9 @@ function txForm(t={type:'expense',date:ymd(new Date())}){
  dlg.querySelectorAll('[name=type]').forEach(r=>r.onchange=()=>dlg.querySelector('#cc').innerHTML=cats('',r.value))}
 
 const pos=[0,0,0,0];
-function go(t){if(t===tab)return scrollTo({top:0,behavior:'smooth'});pos[tab]=scrollY;main.style.setProperty('--from',t>tab?'24px':'-24px');tab=t;render();
- main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');scrollTo(0,pos[t])}
+function go(t){if(t===tab)return main.scrollTo({top:0,behavior:'smooth'});pos[tab]=main.scrollTop;main.style.setProperty('--from',t>tab?'24px':'-24px');tab=t;render();
+ main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');main.scrollTop=pos[t]}
 main.addEventListener('animationend',()=>main.classList.remove('enter'));
-// ให้ Safari แสดงผลตอนแตะ
-document.addEventListener('touchstart',()=>{},{passive:true});
 // ปัดฟอร์มลงเพื่อปิด
 let y0=null,dy=0;
 dlg.addEventListener('touchstart',e=>{dy=0;y0=dlg.scrollTop<=0&&!e.target.closest('input,select')?e.touches[0].clientY:null},{passive:true});
@@ -162,7 +176,10 @@ const drop=()=>{if(y0!==null&&dy>100)dlg.close();dlg.style.transform='';y0=null;
 dlg.addEventListener('touchend',drop);dlg.addEventListener('touchcancel',drop);
 document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contains(b))return;const d=b.dataset;
  if(b.id==='add')txForm();
- else if(b.id==='reload')refresh();
+ else if(b.id==='reload'){refresh();flush()}
+ else if(b.id==='retry'){if(q[0]?.sent&&q[0].action.startsWith('add')&&!confirm('รายการแรกอาจบันทึกลงชีตไปแล้ว ถ้าส่งซ้ำอาจได้สองรายการ ส่งอีกครั้งไหม?'))return;fail='';flush()}
+ else if(b.id==='drop'){if(confirm('ทิ้งรายการที่ยังไม่ได้ส่งทั้งหมด?')){q=[];fail='';keep();status();save('cache',null);refresh()}}
+ else if((b.id==='connect'||b.id==='off')&&q.length)toast('ยังมีรายการที่ส่งไม่เสร็จ')
  else if(b.id==='now'){month=ymd(new Date()).slice(0,7);render()}
  else if(b.id==='connect'){const v=$('#url').value.trim();if(!/^https?:\/\//.test(v))return toast('รูปแบบ URL ไม่ถูกต้อง');url=v;save('apps_script_url',url);tab=0;refresh()}
  else if(b.id==='test'){try{const j=await(await fetch($('#url').value.trim()+'?action=ping')).json();toast(j.ok===false?j.error:'เชื่อมต่อ '+(j.sheetName||'Google Sheets')+' สำเร็จ')}catch(x){toast('เชื่อมต่อไม่สำเร็จ: '+x.message)}}
@@ -177,5 +194,6 @@ document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contain
  else if(d.bud!==undefined){const f=budgets().find(x=>x.id===d.bud);const x=f&&f.month===month?f:{category_id:f?.category_id,monthly_limit:f?.monthly_limit,month};
   form('budget',x,'ตั้งงบประมาณ',`<label>หมวดรายจ่าย</label>${cats(x.category_id,'expense')}<label>งบต่อเดือน<input name="monthly_limit" type="number" inputmode="decimal" min="1" required value="${esc(x.monthly_limit)}"></label>`)}};
 document.onchange=e=>{if(e.target.id==='warn'){warn=+e.target.value;save('budget_warning_threshold',warn);render()}};
-refresh();
+if(q[0]?.sent&&q[0].action.startsWith('add'))fail='แอปปิดระหว่างส่ง โปรดตรวจในชีตก่อน';
+refresh();flush();
 </script></body></html>
