@@ -84,12 +84,18 @@ async function api(action,data={}){
 let edits=0;
 const empty_db=()=>({categories:[],transactions:[],budgets:[]}),cache=()=>{if(url)save('cache',{url,db})};
 async function refresh(){if(!url){demo();return render()}const c=load('cache',null),u=url,n=edits;db=c&&c.url===u?c.db:empty_db();busy=true;err='';render();
- try{const fresh=await api('bootstrap');if(u!==url)return;if(n!==edits)return refresh();fresh.transactions.forEach(t=>{if(/T.*Z$/.test(t.date))t.date=ymd(new Date(t.date))});db=fresh;q.forEach(apply);cache()}catch(e){if(u!==url)return;err='โหลดข้อมูลไม่สำเร็จ: '+e.message}busy=false;render()}
+ try{const fresh=await api('bootstrap');if(u!==url)return;if(n!==edits)return refresh();fresh.transactions.forEach(t=>{if(/T.*Z$/.test(t.date))t.date=ymd(new Date(t.date))});db=fresh;
+ if(fresh.credits){if(!load('credits_synced',false)){for(const c of credits)if(!fresh.credits.some(x=>x.id===c.id)&&!q.some(o=>o.data.id===c.id))q.push({action:'upsert_credit',kind:'credit',data:c});keep();save('credits_synced',true)}
+  credits=fresh.credits;saveCredits()}
+ q.forEach(apply);cache();if(q.length)flush();remindDue()}catch(e){if(u!==url)return;err='โหลดข้อมูลไม่สำเร็จ: '+e.message}busy=false;render()}
 // คิวส่งขึ้นชีตเบื้องหลัง เก็บไว้ในเครื่องจนกว่าจะส่งสำเร็จ
 let q=load('queue',[]),sending=false,fail='';
 const tmp=id=>String(id??'').startsWith('tmp'),keep=()=>save('queue',q);
 const keyOf=k=>k==='category'?'categories':k+'s';
-function apply({action,kind,data}){const key=keyOf(kind),l=db[key];
+function apply({action,kind,data}){
+ if(kind==='credit'){const i=credits.findIndex(x=>x.id===data.id);
+  credits=action.startsWith('delete')?credits.filter(x=>x.id!==data.id):i<0?[...credits,data]:credits.map((x,j)=>j===i?data:x);return saveCredits()}
+const key=keyOf(kind),l=db[key];
  if(action.startsWith('delete'))db[key]=kind==='category'?l.map(x=>x.id===data.id?{...x,is_active:false}:x):l.filter(x=>x.id!==data.id);
  else{const i=l.findIndex(x=>x.id===data.id);if(i<0)db[key]=[...l,data];else db[key]=l.map((x,j)=>j===i?data:x)}}
 async function change(action,kind,data){
@@ -232,15 +238,15 @@ function creditForm(old){const c=old||{type:'installment',next:ymd(new Date()),p
  f.onsubmit=e=>{e.preventDefault();const d={...c,...Object.fromEntries(new FormData(f))};
   for(const k of ['amount','total','paid','remind'])d[k]=+d[k]||0;
   if(d.type==='installment'){d.day=5;d.next=monthShift(d.bought,d.paid+1,5)}else d.day=old&&d.next===old.next?old.day:+d.next.slice(8);d.id=old?old.id:'cr'+Date.now();
-  credits=old?credits.map(x=>x.id===d.id?d:x):[...credits,d];saveCredits();dlg.close();render()};
+  dlg.close();change('upsert_credit','credit',d)};
  f.querySelector('#x').onclick=()=>dlg.close();
- const del=f.querySelector('#del');if(del)del.onclick=async()=>{if(await ask('ลบรายการนี้?','รายจ่ายที่บันทึกไปแล้วจะยังอยู่','ลบ')){credits=credits.filter(x=>x.id!==old.id);saveCredits();dlg.close();render()}};
+ const del=f.querySelector('#del');if(del)del.onclick=async()=>{if(await ask('ลบรายการนี้?','รายจ่ายที่บันทึกไปแล้วจะยังอยู่','ลบ')){dlg.close();change('delete_credit','credit',{id:old.id})}};
  dlg.showModal()}
 async function payCredit(id){const c=credits.find(x=>x.id===id);if(!c||done(c))return;
  const ok=await ask('จ่ายแล้ว?',`${esc(c.name)}<br>จะบันทึกเป็นรายจ่ายวันนี้<input id="pa" type="number" inputmode="decimal" step="0.01" min="0.01" value="${c.amount}" aria-label="ยอดที่จ่าย" style="margin-top:12px;text-align:center">`,'ยืนยัน','payments','#0D9488');
  if(!ok)return;const amount=+$('#pa').value;if(!(amount>0))return toast('ยอดเงินไม่ถูกต้อง');
  const n=c.paid+1,note=c.name+(c.total?` (งวด ${n}/${c.total})`:'');
- c.paid=n;c.next=nextMonth(c);saveCredits();
+ await change('upsert_credit','credit',{...c,paid:n,next:nextMonth(c)});
  await change('add_transaction','transaction',{date:ymd(new Date()),type:'expense',amount,category_id:c.category_id,note});
  if(!url)toast('บันทึกรายจ่ายแล้ว (โหมดตัวอย่าง)')}
 let remindedOn='';
