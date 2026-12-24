@@ -58,6 +58,7 @@ dialog form,dialog label{display:block;width:100%;min-width:0;max-width:100%}dia
 input:not([type=range],[type=radio]),select{display:block;max-width:100%}
 input[type=date]{-webkit-appearance:none;appearance:none;min-height:50px;text-align:left}input[type=date]::-webkit-date-and-time-value{text-align:left}
 dialog h1{min-width:0}.chips label{position:relative;width:auto}.chips input{left:0;top:0;width:1px;height:1px;margin:0}
+.cal button,.cal span{height:58px;line-height:1.25}.cal i.inc{background:var(--card);color:var(--in);border-radius:5px;padding:0 2px;font-weight:700;max-width:100%}
 </style></head><body><main></main><button id="add" aria-label="บันทึกรายการใหม่"><i class="i">add</i></button><nav></nav><dialog></dialog><dialog id="ask"></dialog><div id="sync"></div><div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog');
@@ -133,14 +134,16 @@ const day='';
 function calendar(exp){const [y,m]=month.split('-').map(Number),first=(new Date(y,m-1,1).getDay()+6)%7,n=new Date(y,m,0).getDate(),today=ymd(new Date());
  const per={};for(const t of exp){const d=String(t.date).slice(0,10);per[d]=(per[d]||0)+Number(t.amount)}
  const max=Math.max(0,...Object.values(per));
- let h='<div class="card"><h2>ปฏิทินรายจ่าย</h2><div class="cal">'+['จ','อ','พ','พฤ','ศ','ส','อา'].map(x=>`<small>${x}</small>`).join('');
+ const got={};for(const t of db.transactions)if(t.type==='income'){const d=String(t.date).slice(0,10);got[d]=(got[d]||0)+Number(t.amount)}
+ const short=v=>v<10000?Math.round(v).toLocaleString():(v/1000).toFixed(v<1e5?1:0)+'k';
+ let h='<div class="card"><h2>ปฏิทินรายรับ-รายจ่าย</h2><div class="cal">'+['จ','อ','พ','พฤ','ศ','ส','อา'].map(x=>`<small>${x}</small>`).join('');
  for(let i=0;i<Math.ceil((first+n)/7)*7;i++){const date=new Date(y,m-1,i-first+1),k=ymd(date),v=per[k]||0;
   if(!k.startsWith(month)){h+=`<span class="out-m">${date.getDate()}</span>`;continue}
-  h+=`<button data-day="${k}" class="l${v?Math.min(4,Math.ceil(v/max*4)):0}${k===today?' today':''}" aria-label="${k} ${baht(v)}">${date.getDate()}<i>${v?(v<10000?Math.round(v).toLocaleString():(v/1000).toFixed(v<1e5?1:0)+'k'):''}</i></button>`}
- return h+`</div><div class="row legend"><small>น้อย</small>${[1,2,3,4].map(l=>`<span class="l${l}"></span>`).join('')}<small>มาก</small></div></div>`}
+  h+=`<button data-day="${k}" class="l${v?Math.min(4,Math.ceil(v/max*4)):0}${k===today?' today':''}" aria-label="${k} รายรับ ${baht(got[k]||0)} รายจ่าย ${baht(v)}">${date.getDate()}${got[k]?`<i class="inc">+${short(got[k])}</i>`:''}${v?`<i>-${short(v)}</i>`:''}</button>`}
+ return h+`</div><div class="row legend"><small>รายจ่าย น้อย</small>${[1,2,3,4].map(l=>`<span class="l${l}"></span>`).join('')}<small>มาก</small></div></div>`}
 // หน้าต่างรายจ่ายของวันที่กดในปฏิทิน
-function dayPopup(k){const list=db.transactions.filter(t=>t.type!=='income'&&String(t.date).startsWith(k));
- dlg.innerHTML=`<div class="row"><div class="g"><h1>${dayLabel(k)}</h1><small>รวม ${baht(sum(list))}</small></div><button type="button" id="x" aria-label="ปิด">${I('close')}</button></div>`+(list.length?`<div class="card list" style="margin:14px 0 0">${list.map(t=>{const c=cat(t.category_id);return `<button type="button" class="item" data-tx="${esc(t.id)}">${badge(c)}<span class="g"><b>${esc(c.name)}</b><small>${esc(t.note)}</small></span><b class="n out">-${baht(+t.amount)}</b></button>`}).join('')}</div>`:'<p><small>ไม่มีรายจ่ายในวันนี้</small></p>');
+function dayPopup(k){const list=db.transactions.filter(t=>String(t.date).startsWith(k));
+ dlg.innerHTML=`<div class="row"><div class="g"><h1>${dayLabel(k)}</h1><small>รายรับ ${baht(sum(list.filter(t=>t.type==='income')))} • รายจ่าย ${baht(sum(list.filter(t=>t.type!=='income')))}</small></div><button type="button" id="x" aria-label="ปิด">${I('close')}</button></div>`+(list.length?`<div class="card list" style="margin:14px 0 0">${list.map(t=>{const c=cat(t.category_id);return `<button type="button" class="item" data-tx="${esc(t.id)}">${badge(c)}<span class="g"><b>${esc(c.name)}</b><small>${esc(t.note)}</small></span><b class="n ${t.type==='income'?'in':'out'}">${t.type==='income'?'+':'-'}${baht(+t.amount)}</b></button>`}).join('')}</div>`:'<p><small>ไม่มีรายการในวันนี้</small></p>');
  dlg.querySelector('#x').onclick=()=>dlg.close();
  dlg.querySelectorAll('[data-tx]').forEach(b=>b.onclick=e=>{e.stopPropagation();dlg.close();txForm(db.transactions.find(t=>String(t.id)===b.dataset.tx))});
  dlg.showModal()}
@@ -155,7 +158,8 @@ function render(){
  if(tab===2)h+=seg('sub',sub,[[0,'งบประมาณ'],[1,'หมวดหมู่']])+'<br>';
  if(tab<3&&!(tab===2&&sub))h+=`<div class="month"><button data-m="-1">${I('chevron_left')}</button><button id="now">${I('calendar_today','font-size:15px;color:var(--teal)')} ${new Date(y,m-1).toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</button><button data-m="1">${I('chevron_right')}</button></div>`;
  if(tab===0){
-  h+=`<div class="hero">ยอดคงเหลือเดือนนี้<div class="big">${baht(sum(inc)-sum(exp))}</div><div class="row">${[['arrow_downward','รายรับ',inc],['arrow_upward','รายจ่าย',exp]].map(([ic,n,l])=>`<div class="stat row">${I(ic)}<span class="g">${n}<br><b>${baht(sum(l))}</b></span></div>`).join('')}</div></div>`;
+  const before=db.transactions.filter(t=>String(t.date).slice(0,7)<month),carry=sum(before.filter(t=>t.type==='income'))-sum(before.filter(t=>t.type!=='income'));
+  h+=`<div class="hero">ยอดคงเหลือสะสม<div class="big" style="margin-bottom:2px">${baht(carry+sum(inc)-sum(exp))}</div><div style="margin-bottom:14px;font-size:12.5px">ยกมาจากเดือนก่อน ${baht(carry)}</div><div class="row">${[['arrow_downward','รายรับ',inc],['arrow_upward','รายจ่าย',exp]].map(([ic,n,l])=>`<div class="stat row">${I(ic)}<span class="g">${n}<br><b>${baht(sum(l))}</b></span></div>`).join('')}</div></div>`;
   const du=dueList();if(du.length)h+=`<h2>ใกล้ครบกำหนดจ่าย</h2>`+du.map(creditCard).join('');
   const al=bp.filter(x=>x.p>=warn).slice(0,3);
   if(al.length)h+=`<h2>แจ้งเตือนงบประมาณ</h2>`+al.map(x=>`<button class="card item" data-tab="2" style="background:${x.col}22">${I(x.p>=100?'error_outline':'warning_amber','color:'+x.col)}<span class="g"><b>${esc(x.c.name)}</b><small>${x.p>=100?'เกินงบ':'ใกล้เต็มงบ'} ${baht(x.v)} / ${baht(+x.b.monthly_limit)} (${x.p.toFixed(0)}%)</small></span>${I('chevron_right','color:'+x.col)}</button>`).join('');
