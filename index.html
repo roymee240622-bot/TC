@@ -53,6 +53,11 @@ main{touch-action:pan-y}.list{position:relative}.under{position:absolute;left:0;
 .cal button,.cal span{height:48px;border-radius:10px;padding:4px 0;display:flex;flex-direction:column;align-items:center;font-size:13px;font-weight:600;min-width:0}.cal i{font-style:normal;font-size:10px;font-weight:500}.cal .out-m{opacity:.3}
 .l0{background:var(--fill)}.l1{background:#E11D4826}.l2{background:#E11D4855}.l3{background:#E11D4899;color:#fff}.l4{background:#BE123C;color:#fff}
 .cal .today{text-decoration:underline}.cal .sel{box-shadow:inset 0 0 0 2px var(--teal)}.legend{justify-content:center;gap:5px;margin-top:10px}.legend span{width:14px;height:14px;border-radius:4px}
+dialog{left:0;right:0;width:100%;max-width:min(600px,100%);overflow-x:hidden;overflow-y:auto;touch-action:pan-y}
+dialog form,dialog label{display:block;width:100%;min-width:0;max-width:100%}dialog label{margin-left:0;margin-right:0}
+input:not([type=range],[type=radio]),select{display:block;max-width:100%}
+input[type=date]{-webkit-appearance:none;appearance:none;min-height:50px;text-align:left}input[type=date]::-webkit-date-and-time-value{text-align:left}
+dialog h1{min-width:0}.chips label{position:relative;width:auto}.chips input{left:0;top:0;width:1px;height:1px;margin:0}
 </style></head><body><main></main><button id="add" aria-label="บันทึกรายการใหม่"><i class="i">add</i></button><nav></nav><dialog></dialog><dialog id="ask"></dialog><div id="sync"></div><div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog');
@@ -192,9 +197,13 @@ const CT={installment:['ผ่อนสินค้า','shopping_bag'],card:['�
 const saveCredits=()=>save('credits',credits);
 const done=c=>c.total>0&&c.paid>=c.total;
 const daysLeft=c=>Math.round((new Date(c.next+'T00:00')-new Date(ymd(new Date())+'T00:00'))/864e5);
-const dueList=()=>credits.filter(c=>!done(c)&&daysLeft(c)<=c.remind).sort((a,b)=>a.next.localeCompare(b.next));
+const isDue=c=>c.type==='installment'?c.next.slice(0,7)<=ymd(new Date()).slice(0,7):daysLeft(c)<=c.remind;
+const monthShift=(d,n,day)=>{const [y,m]=d.split('-').map(Number);return ymd(new Date(y,m-1+n,day))};
+// รายการผ่อนเดิม: ย้ายวันครบกำหนดเป็นวันที่ 5
+credits.forEach(c=>{if(c.type!=='installment')return;c.next=c.next.slice(0,8)+'05';c.day=5;c.bought??=monthShift(c.next,-c.paid-1,1)});saveCredits();
+const dueList=()=>credits.filter(c=>!done(c)&&isDue(c)).sort((a,b)=>a.next.localeCompare(b.next));
 const dueText=c=>{const n=daysLeft(c);return n<0?`เลยกำหนด ${-n} วัน`:n===0?'ครบกำหนดวันนี้':`อีก ${n} วัน`};
-const dueColor=c=>daysLeft(c)<=0?'#DC2626':daysLeft(c)<=c.remind?'#D97706':'#0D9488';
+const dueColor=c=>daysLeft(c)<=0?'#DC2626':isDue(c)?'#D97706':'#0D9488';
 function nextMonth(c){const [y,m]=c.next.split('-').map(Number);return ymd(new Date(y,m,Math.min(c.day,new Date(y,m+1,0).getDate())))}
 function creditCard(c){const t=CT[c.type],col=done(c)?'#64748B':dueColor(c);
  return `<div class="card"><button class="row" data-cr="${c.id}" style="width:100%;text-align:left;padding:0">${I(t[1],'color:'+col)}<span class="g"><b class="n">${esc(c.name)}</b><small>${t[0]}${c.total?` • จ่ายแล้ว ${c.paid}/${c.total} งวด`:''}</small></span><b class="n">${baht(c.amount)}</b></button>${c.total?`<div class="row">${bar(c.paid/c.total*100,'#0D9488')}</div>`:''}<div class="row" style="margin-top:10px"><small class="g" style="color:${col}">${done(c)?'ผ่อนครบแล้ว':`${new Date(c.next+'T00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})} • ${dueText(c)}`}</small>${done(c)?'':`<button class="tonal" data-pay="${c.id}">จ่ายแล้ว</button>`}</div></div>`}
@@ -207,15 +216,20 @@ function creditForm(old){const c=old||{type:'installment',next:ymd(new Date()),p
  ${chips('type',Object.entries(CT).map(([k,v])=>[k,v[0]]),c.type)}
  <label>ชื่อรายการ<input name="name" required value="${esc(c.name)}" placeholder="เช่น โทรศัพท์, ค่าเน็ต"></label>
  <label>ยอดต่อเดือน (บาท)<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(c.amount)}"></label>
- <label>วันครบกำหนดครั้งถัดไป<input name="next" type="date" required value="${esc(c.next)}"></label>
+ <div data-only="inst"><label>วันที่ซื้อ<input name="bought" type="date" required value="${esc(c.bought||ymd(new Date()))}"></label><small>ครบกำหนดวันที่ 5 เริ่มเดือนถัดจากที่ซื้อ และเตือนตั้งแต่วันที่ 1</small></div>
+ <div data-only="other"><label>วันครบกำหนดครั้งถัดไป<input name="next" type="date" required value="${esc(c.next)}"></label></div>
  <label>จำนวนงวดทั้งหมด (เว้นว่าง = ไม่มีกำหนด)<input name="total" type="number" inputmode="numeric" min="1" step="1" value="${c.total||''}"></label>
  <label>จ่ายไปแล้วกี่งวด<input name="paid" type="number" inputmode="numeric" min="0" step="1" value="${c.paid}"></label>
- <label>เตือนล่วงหน้า (วัน)<input name="remind" type="number" inputmode="numeric" min="0" max="31" required value="${c.remind}"></label>
+ <div data-only="other"><label>เตือนล่วงหน้า (วัน)<input name="remind" type="number" inputmode="numeric" min="0" max="31" required value="${c.remind}"></label></div>
  <label>บันทึกรายจ่ายในหมวด</label>${cats(c.category_id,'expense')}<p></p><div class="row"><button class="p">บันทึก</button></div></form>`;
  const f=dlg.querySelector('form');
+ const sync=()=>{const inst=f.querySelector('[name=type]:checked').value==='installment';
+  f.querySelectorAll('[data-only]').forEach(w=>{w.hidden=(w.dataset.only==='inst')!==inst;w.querySelectorAll('input').forEach(i=>i.disabled=w.hidden)});
+  f.querySelector('[name=total]').required=inst};
+ f.querySelectorAll('[name=type]').forEach(r=>r.onchange=sync);sync();
  f.onsubmit=e=>{e.preventDefault();const d={...c,...Object.fromEntries(new FormData(f))};
   for(const k of ['amount','total','paid','remind'])d[k]=+d[k]||0;
-  d.day=old&&d.next===old.next?old.day:+d.next.slice(8);d.id=old?old.id:'cr'+Date.now();
+  if(d.type==='installment'){d.day=5;d.next=monthShift(d.bought,d.paid+1,5)}else d.day=old&&d.next===old.next?old.day:+d.next.slice(8);d.id=old?old.id:'cr'+Date.now();
   credits=old?credits.map(x=>x.id===d.id?d:x):[...credits,d];saveCredits();dlg.close();render()};
  f.querySelector('#x').onclick=()=>dlg.close();
  const del=f.querySelector('#del');if(del)del.onclick=async()=>{if(await ask('ลบรายการนี้?','รายจ่ายที่บันทึกไปแล้วจะยังอยู่','ลบ')){credits=credits.filter(x=>x.id!==old.id);saveCredits();dlg.close();render()}};
@@ -227,7 +241,8 @@ async function payCredit(id){const c=credits.find(x=>x.id===id);if(!c||done(c))r
  c.paid=n;c.next=nextMonth(c);saveCredits();
  await change('add_transaction','transaction',{date:ymd(new Date()),type:'expense',amount,category_id:c.category_id,note});
  if(!url)toast('บันทึกรายจ่ายแล้ว (โหมดตัวอย่าง)')}
-async function remindDue(){const l=dueList();if(!l.length)return;
+let remindedOn='';
+async function remindDue(){const l=dueList();if(!l.length||$('#ask').open||remindedOn===ymd(new Date()))return;remindedOn=ymd(new Date());
  const p=ask('ถึงเวลาจ่ายแล้ว',l.map(c=>`${esc(c.name)} ${baht(c.amount)} • ${dueText(c)}`).join('<br>'),'ดูรายการ','notifications_active','#D97706');
  $('#an').textContent='ปิด';if(await p)go(3)}
 
@@ -265,7 +280,7 @@ tEl.addEventListener('touchend',()=>{if(Math.abs(tdx)>60)tEl.textContent='';tEl.
 // กลับมาที่แอป: ถ้าข้ามเดือนแล้วให้ไปเดือนใหม่ และโหลดข้อมูลล่าสุด
 let thisMonth=month;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;const now=ymd(new Date()).slice(0,7);
- if(now!==thisMonth){thisMonth=month=now}render();if(url){refresh();flush()}});
+ if(now!==thisMonth){thisMonth=month=now}render();remindDue();if(url){refresh();flush()}});
 document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contains(b))return;const d=b.dataset;
  if(b.id==='add'&&tab===3)creditForm();
  else if(b.id==='add')txForm(tab===1?{type:'expense',date:day}:undefined);
