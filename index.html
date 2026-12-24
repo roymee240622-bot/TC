@@ -210,7 +210,9 @@ function creditCard(c){const t=CT[c.type],col=done(c)?'#64748B':dueColor(c);
 function creditView(){const open=credits.filter(c=>!done(c)).sort((a,b)=>a.next.localeCompare(b.next)),closed=credits.filter(done);
  if(!credits.length)return empty('credit_card','ยังไม่มีรายการเครดิต','กดปุ่ม + เพื่อเพิ่มของที่ผ่อน บิลบัตร หนี้ หรือค่าบริการรายเดือน');
  const m=ymd(new Date()).slice(0,7),now=open.filter(c=>c.next.slice(0,7)<=m);
- return `<div class="hero">ยอดที่ต้องจ่ายถึงสิ้นเดือนนี้<div class="big" style="margin-bottom:0">${baht(sum(now))}</div></div>`+open.map(creditCard).join('')+(closed.length?'<h2>จ่ายครบแล้ว</h2>'+closed.map(creditCard).join(''):'')}
+ const nm=monthShift(m+'-01',1,1).slice(0,7),next=open.filter(c=>c.next.slice(0,7)===nm||(c.next.slice(0,7)<=m&&(!c.total||c.total-c.paid>1)));
+ const left=open.reduce((t,c)=>t+(c.total?c.amount*(c.total-c.paid):0),0);
+ return `<div class="hero">ยอดที่ต้องจ่ายถึงสิ้นเดือนนี้<div class="big">${baht(sum(now))}</div><div class="row"><div class="stat g">เดือนหน้า<br><b>${baht(sum(next))}</b></div><div class="stat g">ยอดผ่อน/หนี้คงเหลือ<br><b>${baht(left)}</b></div></div></div>`+open.map(creditCard).join('')+(closed.length?'<h2>จ่ายครบแล้ว</h2>'+closed.map(creditCard).join(''):'')}
 function creditForm(old){const c=old||{type:'installment',next:ymd(new Date()),paid:0,remind:3};
  dlg.innerHTML=`<form><div class="row"><h1>${old?'แก้ไขเครดิต':'เพิ่มรายการเครดิต'}</h1>${old?`<button type="button" id="del" class="out" aria-label="ลบ">${I('delete_outline')}</button>`:''}<button type="button" id="x" aria-label="ปิด">${I('close')}</button></div>
  ${chips('type',Object.entries(CT).map(([k,v])=>[k,v[0]]),c.type)}
@@ -243,7 +245,7 @@ async function payCredit(id){const c=credits.find(x=>x.id===id);if(!c||done(c))r
  if(!url)toast('บันทึกรายจ่ายแล้ว (โหมดตัวอย่าง)')}
 let remindedOn='';
 async function remindDue(){const l=dueList();if(!l.length||$('#ask').open||remindedOn===ymd(new Date()))return;remindedOn=ymd(new Date());
- const p=ask('ถึงเวลาจ่ายแล้ว',l.map(c=>`${esc(c.name)} ${baht(c.amount)} • ${dueText(c)}`).join('<br>'),'ดูรายการ','notifications_active','#D97706');
+ const p=ask('ถึงเวลาจ่ายแล้ว',l.map(c=>`${esc(c.name)} ${baht(c.amount)} • ${dueText(c)}`).join('<br>')+`<br><b>รวม ${baht(sum(l))}</b>`,'ดูรายการ','notifications_active','#D97706');
  $('#an').textContent='ปิด';if(await p)go(3)}
 
 const pos=[0,0,0,0,0];
