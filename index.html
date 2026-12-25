@@ -338,7 +338,7 @@ document.onclick=async e=>{const b=e.target.closest('button');if(!b||dlg.contain
  else if(d.cat!==undefined){const c=db.categories.find(c=>c.id===d.cat)||{type:'expense',icon:'category',color:'#0D9488',is_active:true};
   form('category',c,c.id?'แก้ไขหมวดหมู่':'เพิ่มหมวดหมู่',`<label>ชื่อหมวด<input name="name" required value="${esc(c.name)}"></label><br>${typeChips(c.type)}<label>ไอคอน</label>${chips('icon',ICONS.map(k=>[k,I(k)]),icon(c))}<label>สี</label>${chips('color',[...new Set([c.color,...COLORS])].map(k=>[k,I('circle','color:'+esc(k)),k]),c.color)}`)}
  else if(d.bud!==undefined){const f=budgets().find(x=>x.id===d.bud);const x=f&&f.month===month?f:{category_id:f?.category_id,monthly_limit:f?.monthly_limit,month};
-  form('budget',x,'ตั้งงบประมาณ',`<label>หมวดรายจ่าย</label>${cats(x.category_id,'expense')}<label>งบต่อเดือน<input name="monthly_limit" type="number" inputmode="decimal" min="1" required value="${esc(x.monthly_limit)}"></label>`)}};
+  form('budget',x,'ตั้งงบประมาณ',`<label>หมวดรายจ่าย</label>${cats(x.category_id,'expense')}<label>งบต่อเดือน<input name="monthly_limit" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(x.monthly_limit)}"></label>`)}};
 document.onchange=e=>{if(e.target.id==='warn'){warn=+e.target.value;save('budget_warning_threshold',warn);render()}};
 if(q[0]?.sent&&q[0].action.startsWith('add'))fail='แอปปิดระหว่างส่ง โปรดตรวจในชีตก่อน';
 const t0=Date.now();
